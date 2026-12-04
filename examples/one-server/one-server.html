@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System Design 1.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&family=Sora:wght@600&display=swap">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <p class="crumb">System design course · Chapter 1 · Lesson 1</p>
+      <h1>One server, then a system that survives a failure</h1>
+    </div>
+    <ul class="facts">
+      <li>14 steps and a free lab</li>
+      <li>about 20 minutes</li>
+      <li>book pages 5 to 14</li>
+    </ul>
+  </header>
+
+  <div id="lesson"></div>
+
+  <details class="ref">
+    <summary>Reference</summary>
+
+    <h3>The request path</h3>
+    <p class="key">Key idea: the browser first asks DNS where the site is, then talks to that address directly.</p>
+    <ol>
+      <li>The user types a domain name. <strong>DNS</strong> (Domain Name System) is usually a paid service from an outside provider.</li>
+      <li>DNS returns an <strong>IP address</strong> to the browser or mobile app.</li>
+      <li>The browser sends <strong>HTTP</strong> requests to that address.</li>
+      <li>The server returns an HTML page (for a browser) or JSON (for a mobile app).</li>
+    </ol>
+    <p>Traffic comes from two sources. The <strong>web application</strong> runs server-side code (for example Java or Python) for business logic and storage. It sends HTML and JavaScript for the browser to show. The <strong>mobile app</strong> talks to the same servers over HTTP and gets JSON back.</p>
+
+    <h3>Which database?</h3>
+    <p class="key">Key idea: start with a relational database unless you have a clear reason not to.</p>
+    <div class="tw"><table>
+      <tr><th></th><th>Relational (SQL, also called RDBMS)</th><th>Non-relational (NoSQL)</th></tr>
+      <tr><th>Stores data as</th><td>Tables and rows</td><td>Key-value, document, column or graph</td></tr>
+      <tr><th>Joins</th><td>Yes, with SQL</td><td>Generally not supported</td></tr>
+      <tr><th>Examples</th><td>MySQL, PostgreSQL, Oracle</td><td>Cassandra, DynamoDB, HBase, CouchDB, Neo4j</td></tr>
+      <tr><th>Think about it when</th><td>Most cases. It has worked well for over 40 years.</td><td><ul><li>You need very low <strong>latency</strong> (the wait for a reply).</li><li>Your data has no fixed structure.</li><li>You only store and load whole objects, such as JSON.</li><li>The amount of data is massive.</li></ul></td></tr>
+    </table></div>
+    <p>Say it as a chain: relational by default → look at NoSQL only when latency, structure or size forces you.</p>
+
+    <h3>Scale up or scale out</h3>
+    <p class="key">Key idea: a bigger server is simple but has a size limit and no second server. More servers remove both problems.</p>
+    <div class="tw"><table>
+      <tr><th></th><th>Vertical scaling (scale up)</th><th>Horizontal scaling (scale out)</th></tr>
+      <tr><th>What you do</th><td>Add CPU and memory to one server</td><td>Add more servers</td></tr>
+      <tr><th>Good</th><td>Simple. Fine when traffic is low.</td><td>No hard limit. The site keeps working when one server stops.</td></tr>
+      <tr><th>Bad</th><td>Hard limit on size. No failover.</td><td>Needs a load balancer in front.</td></tr>
+    </table></div>
+    <p>Say it as a chain: bigger server → hard limit and single point of failure → more servers → load balancer.</p>
+
+    <h3>Load balancer</h3>
+    <p class="key">Key idea: users know one address. The load balancer decides which server does the work.</p>
+    <ul>
+      <li>Users reach only the load balancer's <strong>public IP</strong>.</li>
+      <li>The load balancer talks to the web servers over <strong>private IPs</strong>. Only machines inside SoundShop's network can use a private IP. A shopper's browser cannot reach a web server directly, which also protects the servers.</li>
+      <li>When a web server stops, the others take its traffic. Then you add a new server.</li>
+      <li>When traffic grows, you add web servers. The load balancer shares requests with the new ones, and nothing changes for users.</li>
+    </ul>
+
+    <h3>Database replication</h3>
+    <p class="key">Key idea: one database takes the writes, and copies of it serve the reads.</p>
+    <ul>
+      <li><strong>Better performance.</strong> Reads are spread over the replicas, so more queries run at the same time.</li>
+      <li><strong>Reliability.</strong> Replicas can be in different places. If one database server is destroyed, the data still exists.</li>
+      <li><strong>High availability.</strong> If one database stops, the site keeps working from another.</li>
+    </ul>
+    <p>A write is an insert, an update or a delete. Every write goes to the primary.</p>
+    <p>Say it as a chain: writes → primary → copy of each write → replicas → reads.</p>
+
+    <h3>What happens when a part stops</h3>
+    <p class="key">Key idea: another part takes over the work, and then you add a replacement.</p>
+    <div class="tw"><table>
+      <tr><th>Part that stops</th><th>What the system does</th></tr>
+      <tr><td>A web server</td><td>The load balancer sends traffic to the other servers.</td></tr>
+      <tr><td>The load balancer</td><td>The site stops. This design has only one load balancer. Real systems run two.</td></tr>
+      <tr><td>The only replica</td><td>Reads go to the primary for a short time. A new replica replaces the old one.</td></tr>
+      <tr><td>One of several replicas</td><td>Reads go to the running replicas. A new replica replaces the old one.</td></tr>
+      <tr><td>The primary</td><td>A replica is promoted to primary. A new replica is added. Data that was not copied yet must be restored with recovery scripts.</td></tr>
+    </table></div>
+    <p>Say it as a chain: a part stops → another part takes over → add a replacement → restore what was not copied.</p>
+
+    <h3>Words for the same thing</h3>
+    <div class="tw"><table>
+      <tr><th>This lesson</th><th>The book</th><th>DDIA (chapter 5)</th></tr>
+      <tr><td>Primary</td><td>Master</td><td>Leader</td></tr>
+      <tr><td>Replica</td><td>Slave</td><td>Follower</td></tr>
+    </table></div>
+    <p><strong>Redundancy</strong> means a second part is ready to take over. The book says "failover and redundancy" together.</p>
+
+    <h3>Where the book is simplified</h3>
+    <ul>
+      <li>The book says a master "generally only supports write operations". In practice a primary can also serve reads, as you saw when no replica was running.</li>
+      <li>The book says replication means you do not need to worry about data loss. That is not fully true. A replica can be behind the primary (step 12), and a delete made by mistake is copied to every replica. Replication is not a backup.</li>
+      <li>The book names multi-master and circular replication as other methods and does not explain them.</li>
+      <li>The book draws one load balancer. If it stops, the whole site stops, so it is a single point of failure too. Real systems run two load balancers or use a managed one. The gauge in this lesson only checks web servers and databases.</li>
+      <li>The book says HTTP. Real sites use HTTPS, which is HTTP with encryption.</li>
+      <li>This system is also in one data centre and uses one DNS provider. Each is a single point of failure too. Later lessons in this chapter add more data centres.</li>
+      <li>The database table shows what the book says. Some NoSQL databases support joins, and some relational databases, for example Spanner, scale out over many servers. So a massive amount of data alone does not force you to NoSQL.</li>
+    </ul>
+
+    <h3>Links to what you know</h3>
+    <ul>
+      <li>DDIA chapter 5 covers leader-based replication, replication lag and failover in detail. Step 12 is the case from that chapter where failover loses writes. In this lesson the primary answers "saved" before the copy arrives. DDIA calls this asynchronous replication.</li>
+      <li>In this lesson one replica does two jobs: it serves reads, and it is promoted when the primary stops. Cloud SQL splits the jobs. A read replica serves reads, and it becomes a primary only when a person promotes it. The high-availability standby takes over by itself, and it does not serve reads.</li>
+    </ul>
+
+    <h3>Sample values</h3>
+    <p>These are not from the book: requests per second, server capacities (200, 400, 800 and 1,600 a second), the server sizes, the IP addresses, the order numbers, the times (a sale, evening), the example requests (<code>GET /headphones</code>, <code>POST /orders</code>), Maya and SoundShop. About 12% of the other shoppers' requests are writes. The data tier has no load gauge in this lesson; it is treated as large enough.</p>
+  </details>
+
+  <p class="foot">Next lesson: cache and CDN (book page 14 onward). Lesson text is written fresh. It follows Chapter 1 (pages 5 to 14) of System Design Interview, second edition, by Alex Xu. The narrated video comes after the Gemini audit.</p>
+</div>
+<script>
+/*__KIT__*/
+</script>
+<script>
+/*__LESSON__*/
+</script>
+<script>
+window.SD = SDFlow.mount(document.getElementById('lesson'), window.SD_LESSON);
+</script>
+</body>
+</html>
